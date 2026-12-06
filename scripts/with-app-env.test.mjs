@@ -10,6 +10,7 @@ import {
   mergeAppEnv,
   parseAppEnv,
   projectRoot,
+  quoteCmdArg,
   readAppEnv,
 } from "./with-app-env.mjs";
 
@@ -24,6 +25,13 @@ function makeWorkspace(appEnvJson) {
   }
   return root;
 }
+
+test("Windows shell quoting keeps spaces inside one argument", () => {
+  assert.equal(quoteCmdArg("vite"), "vite");
+  assert.equal(quoteCmdArg("C:\\Program Files\\node.exe"), '"C:\\Program Files\\node.exe"');
+  assert.equal(quoteCmdArg('say "hi"'), '"say ""hi"""');
+  assert.equal(quoteCmdArg(""), '""');
+});
 
 test("keeps VITE_-prefixed string entries", () => {
   assert.deepEqual(parseAppEnv('{"VITE_AUTH_ENABLED":"false"}'), {
