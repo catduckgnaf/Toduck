@@ -16,7 +16,7 @@ services:
       - toduck-data:/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "/app/toduck-server --healthcheck http://127.0.0.1:$${PORT}/health"]
+      test: ["CMD-SHELL", "/app/toduck-server --healthcheck http://127.0.0.1:$${PORT:-8787}/health"]
       interval: 30s
       timeout: 5s
       start_period: 5s
