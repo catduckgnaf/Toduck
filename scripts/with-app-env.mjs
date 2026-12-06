@@ -103,6 +103,21 @@ export function isMainModule(moduleUrl) {
   }
 }
 
+export function quoteCmdArg(value) {
+  const text = String(value);
+  if (text.length === 0) return '""';
+  if (!/[\s"&|<>^%]/.test(text)) return text;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function spawnWrapped(command, args, options) {
+  if (process.platform !== "win32") return spawn(command, args, options);
+  // Node's shell:true joins the command and args with spaces, then wraps that
+  // line for `cmd /d /s /c`. Quote each token first so `vite` resolves to
+  // vite.cmd, and so a path with spaces (process.execPath) stays one argument.
+  return spawn(quoteCmdArg(command), args.map(quoteCmdArg), { ...options, shell: true });
+}
+
 function main(argv) {
   const [command, ...args] = argv;
   if (!command) {
@@ -110,7 +125,7 @@ function main(argv) {
     process.exit(2);
   }
   const env = mergeAppEnv(readAppEnv(projectRoot()), process.env);
-  const child = spawn(command, args, { stdio: "inherit", env });
+  const child = spawnWrapped(command, args, { stdio: "inherit", env });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => child.kill(signal));
