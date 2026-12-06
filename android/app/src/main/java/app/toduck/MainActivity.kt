@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -235,7 +236,13 @@ private fun SettingsDialog(onDismiss: () -> Unit, onSync: ((String) -> Unit) -> 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(url, { url = it }, label = { Text("Server address") }, colors = darkFieldColors())
-                OutlinedTextField(token, { token = it }, label = { Text("Token") }, colors = darkFieldColors())
+                OutlinedTextField(
+                    token,
+                    { token = it },
+                    label = { Text("Token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = darkFieldColors(),
+                )
                 if (status.isNotBlank()) Text(status, color = Muted)
             }
         },
