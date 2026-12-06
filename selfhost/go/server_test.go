@@ -1302,3 +1302,67 @@ func TestCrossOriginAndPreflightNeverGrantAccess(t *testing.T) {
 		t.Fatalf("foreign origin on unknown path status %d, want 403", res.StatusCode)
 	}
 }
+
+func TestWeakETagHeadAndPercentId(t *testing.T) {
+	server, _ := newTestServer(t)
+	defer server.Close()
+
+	head, err := http.NewRequest(http.MethodHead, server.URL+"/health", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headRes, err := http.DefaultClient.Do(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headRes.Body.Close()
+	if headRes.StatusCode != http.StatusOK {
+		t.Fatalf("HEAD /health status %d", headRes.StatusCode)
+	}
+
+	put := doRequest(t, http.MethodPut, server.URL+"/v1/state", testToken, `{"tasks":[],"categories":[]}`, map[string]string{"If-Match": `W/"0"`})
+	put.Body.Close()
+	if put.StatusCode != http.StatusOK {
+		t.Fatalf("weak etag status %d", put.StatusCode)
+	}
+
+	created := doRequest(t, http.MethodPost, server.URL+"/v1/tasks", testToken, `{"title":"Half","id":"ignored"}`, nil)
+	var made struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(created.Body).Decode(&made); err != nil {
+		t.Fatal(err)
+	}
+	created.Body.Close()
+	// The stored id is a UUID. Plant a percent id through state so both
+	// servers look it up from the already-decoded path.
+	state := doRequest(t, http.MethodGet, server.URL+"/v1/state", testToken, "", nil)
+	etag := state.Header.Get("ETag")
+	var doc struct {
+		Tasks      []map[string]any `json:"tasks"`
+		Categories []any            `json:"categories"`
+	}
+	if err := json.NewDecoder(state.Body).Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
+	state.Body.Close()
+	if len(doc.Tasks) == 0 {
+		t.Fatal("expected the created task")
+	}
+	doc.Tasks[0]["id"] = "50%"
+	raw, err := json.Marshal(map[string]any{"tasks": doc.Tasks, "categories": doc.Categories})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := doRequest(t, http.MethodPut, server.URL+"/v1/state", testToken, string(raw), map[string]string{"If-Match": etag})
+	saved.Body.Close()
+	if saved.StatusCode != http.StatusOK {
+		t.Fatalf("plant id status %d", saved.StatusCode)
+	}
+	found := doRequest(t, http.MethodPatch, server.URL+"/v1/tasks/50%25", testToken, `{"title":"Still here"}`, nil)
+	body, _ := io.ReadAll(found.Body)
+	found.Body.Close()
+	if found.StatusCode != http.StatusOK {
+		t.Fatalf("percent id status %d body %s", found.StatusCode, body)
+	}
+}

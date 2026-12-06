@@ -3,8 +3,8 @@ export type Repeat =
   | { kind: "daily" }
   | { kind: "weekdays" }
   | { kind: "weekly" }
-  | { kind: "monthly" }
-  | { kind: "interval"; every: number; unit: "day" | "week" | "month" }
+  | { kind: "monthly"; day?: number }
+  | { kind: "interval"; every: number; unit: "day" | "week" | "month"; day?: number }
   | { kind: "days"; days: number[] };
 
 export type Category = {
@@ -239,22 +239,36 @@ function daysInMonth(d: Date): number {
   return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
 }
 
+function validMonthDay(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 31 ? value : null;
+}
+
+function monthAnchor(repeat: Repeat, anchorDate: Date): number {
+  if ((repeat.kind === "monthly" || repeat.kind === "interval") && typeof repeat.day === "number") return repeat.day;
+  return anchorDate.getDate();
+}
+
 export function normalizeRepeat(repeat: Repeat): Repeat {
   switch (repeat.kind) {
     case "interval": {
       const every = Math.min(99, Math.max(1, Math.floor(repeat.every) || 1));
       const unit = repeat.unit === "week" || repeat.unit === "month" ? repeat.unit : "day";
-      return { kind: "interval", every, unit };
+      const day = unit === "month" ? validMonthDay(repeat.day) : null;
+      return day === null ? { kind: "interval", every, unit } : { kind: "interval", every, unit, day };
     }
     case "days": {
-      const days = [...new Set(repeat.days.filter((d) => d >= 0 && d <= 6))].sort((a, b) => a - b);
+      const source = Array.isArray(repeat.days) ? repeat.days : [];
+      const days = [...new Set(source.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b);
       return { kind: "days", days };
+    }
+    case "monthly": {
+      const day = validMonthDay(repeat.day);
+      return day === null ? { kind: "monthly" } : { kind: "monthly", day };
     }
     case "none":
     case "daily":
     case "weekdays":
     case "weekly":
-    case "monthly":
       return { kind: repeat.kind };
     default:
       return { kind: "none" };
@@ -274,7 +288,7 @@ function matches(day: string, anchor: string, repeat: Repeat): boolean {
     case "weekly":
       return d.getDay() === a.getDay();
     case "monthly":
-      return d.getDate() === Math.min(a.getDate(), daysInMonth(d));
+      return d.getDate() === Math.min(monthAnchor(repeat, a), daysInMonth(d));
     case "interval": {
       const every = Math.max(1, Math.floor(repeat.every) || 1);
       if (repeat.unit === "day") {
@@ -287,10 +301,10 @@ function matches(day: string, anchor: string, repeat: Repeat): boolean {
       }
       const months = (d.getFullYear() - a.getFullYear()) * 12 + (d.getMonth() - a.getMonth());
       if (months < 0 || months % every !== 0) return false;
-      return d.getDate() === Math.min(a.getDate(), daysInMonth(d));
+      return d.getDate() === Math.min(monthAnchor(repeat, a), daysInMonth(d));
     }
     case "days":
-      return repeat.days.includes(d.getDay());
+      return Array.isArray(repeat.days) && repeat.days.includes(d.getDay());
     default:
       return false;
   }
@@ -302,7 +316,13 @@ export function nextOccurrence(anchor: string, repeat: Repeat, after: string): s
   if (rule.kind === "none") return null;
   if (rule.kind === "days" && rule.days.length === 0) return null;
   let cursor = addDays(after, 1);
-  for (let i = 0; i < 800; i++) {
+  const limit =
+    rule.kind === "interval" && rule.unit === "month"
+      ? rule.every * 32 + 40
+      : rule.kind === "interval"
+        ? Math.max(800, (rule.unit === "week" ? rule.every * 7 : rule.every) + 14)
+        : 800;
+  for (let i = 0; i < limit; i++) {
     if (matches(cursor, anchor, rule)) return cursor;
     cursor = addDays(cursor, 1);
   }
@@ -314,6 +334,7 @@ export type Completion = {
   done: boolean;
   completedAt: string | null;
   advanced: boolean;
+  repeat?: Repeat;
 };
 
 /**
@@ -332,10 +353,20 @@ export function completionPatch(
     return { date: task.date, done, completedAt: done ? nowIso : null, advanced: false };
   }
   const anchor = task.date ?? today;
+  const rule = anchorMonth(task.repeat, anchor);
   const after = task.date && task.date > today ? task.date : today;
-  const next = nextOccurrence(anchor, task.repeat, after);
+  const next = nextOccurrence(anchor, rule, after);
   if (!next) return { date: task.date, done: true, completedAt: nowIso, advanced: false };
-  return { date: next, done: false, completedAt: nowIso, advanced: true };
+  return { date: next, done: false, completedAt: nowIso, advanced: true, repeat: rule };
+}
+
+/** Remember the original day so a month that has no 31st does not stick on the 28th. */
+function anchorMonth(repeat: Repeat, anchor: string): Repeat {
+  const rule = normalizeRepeat(repeat);
+  const day = parseKey(anchor).getDate();
+  if (rule.kind === "monthly" && rule.day === undefined) return { kind: "monthly", day };
+  if (rule.kind === "interval" && rule.unit === "month" && rule.day === undefined) return { ...rule, day };
+  return rule;
 }
 
 /** The one date this task occupies. Repeats are not expanded into a series. */

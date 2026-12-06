@@ -792,7 +792,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/health" && r.Method == http.MethodOptions:
 		s.options(w, r, "Authorization", "GET, OPTIONS")
-	case r.URL.Path == "/health" && r.Method == http.MethodGet:
+	case r.URL.Path == "/health" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		s.health(w, r)
 	case r.URL.Path == "/v1/state" && r.Method == http.MethodOptions:
 		s.options(w, r, "Authorization, Content-Type, If-Match", "GET, PUT, OPTIONS")
@@ -908,6 +908,11 @@ func (s *server) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.cors(w, r)
+	if r.Method == http.MethodHead {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": "toduck"})
 }
 
@@ -1024,8 +1029,8 @@ func (s *server) usersEndpoint(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only an admin can change users"})
 			return
 		}
-		targetID, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/v1/users/"))
-		if err != nil || targetID == "" || strings.Contains(targetID, "/") {
+		targetID := strings.TrimPrefix(r.URL.Path, "/v1/users/")
+		if targetID == "" || strings.Contains(targetID, "/") {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
 			return
 		}
@@ -1100,8 +1105,8 @@ func (s *server) usersEndpoint(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only an admin can delete users"})
 			return
 		}
-		targetID, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/v1/users/"))
-		if err != nil || targetID == "" || strings.Contains(targetID, "/") {
+		targetID := strings.TrimPrefix(r.URL.Path, "/v1/users/")
+		if targetID == "" || strings.Contains(targetID, "/") {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
 			return
 		}
@@ -1250,8 +1255,8 @@ func (s *server) tasksEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Item endpoints: PATCH / DELETE /v1/tasks/:id
-	targetID, err := url.PathUnescape(strings.TrimPrefix(r.URL.Path, "/v1/tasks/"))
-	if err != nil || targetID == "" || strings.Contains(targetID, "/") {
+	targetID := strings.TrimPrefix(r.URL.Path, "/v1/tasks/")
+	if targetID == "" || strings.Contains(targetID, "/") {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Task not found"})
 		return
 	}
@@ -1360,7 +1365,7 @@ func (s *server) stateEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]json.RawMessage{"tasks": tasks, "categories": state.Categories, "projects": state.Projects})
 		return
 	}
-	match := regexp.MustCompile(`^"(\d+)"$`).FindStringSubmatch(r.Header.Get("If-Match"))
+	match := regexp.MustCompile(`^(?:W/)?"(\d+)"$`).FindStringSubmatch(strings.TrimSpace(r.Header.Get("If-Match")))
 	if match == nil {
 		writeJSON(w, http.StatusPreconditionRequired, map[string]string{"error": "If-Match revision required"})
 		return
@@ -1580,5 +1585,11 @@ func main() {
 	}
 	handler := newServer(config{token: os.Getenv("TODUCK_TOKEN"), dataPath: dataPath, staticDir: staticDir, allowedOrigins: origins})
 	log.Printf("Toduck server listening on %s", port)
-	log.Fatal(http.ListenAndServe("0.0.0.0:"+port, handler))
+	log.Fatal((&http.Server{
+		Addr:              "0.0.0.0:" + port,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}).ListenAndServe())
 }

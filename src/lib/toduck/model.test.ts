@@ -9,11 +9,13 @@ import {
   newId,
   nextOccurrence,
   presetDate,
+  repeatLabel,
   shownDate,
   visibleTasks,
   workflowColumnFor,
   type Category,
   type Project,
+  type Repeat,
   type Task,
 } from "./model.ts";
 
@@ -78,6 +80,24 @@ describe("repeats", () => {
       nextOccurrence("2026-09-25", { kind: "days", days: [1, 3, 5] }, "2026-09-25"),
       "2026-09-28",
     );
+    assert.equal(nextOccurrence("2026-01-01", { kind: "interval", every: 27, unit: "month" }, "2026-01-01"), "2028-04-01");
+    assert.equal(repeatLabel({ kind: "days" } as Repeat), "Choose days");
+  });
+
+  it("keeps a month-end repeat on its original day", () => {
+    const first = completionPatch(
+      { date: "2026-01-31", repeat: { kind: "monthly" }, done: false },
+      "2026-01-31",
+      "2026-01-31T12:00:00.000Z",
+    );
+    assert.equal(first.date, "2026-02-28");
+    assert.equal(first.repeat?.kind === "monthly" && first.repeat.day, 31);
+    const second = completionPatch(
+      { date: first.date, repeat: first.repeat ?? { kind: "monthly" }, done: false },
+      "2026-02-28",
+      "2026-02-28T12:00:00.000Z",
+    );
+    assert.equal(second.date, "2026-03-31");
   });
 
   it("finishes a future repeat after its due date, and skips missed overdue days", () => {

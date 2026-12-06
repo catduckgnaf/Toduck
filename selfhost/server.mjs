@@ -364,7 +364,7 @@ function etag(revision) {
 }
 
 function parseRevision(header) {
-  const match = /^"(\d+)"$/.exec(String(header || ""));
+  const match = /^(?:W\/)?"(\d+)"$/.exec(String(header || "").trim());
   return match ? Number(match[1]) : null;
 }
 
@@ -524,6 +524,7 @@ export function createToduckServer({ token, dataPath = "/data/state.json", stati
   const mutateUsers = mutateState;
 
   return createServer(async (req, res) => {
+    try {
     const url = new URL(req.url || "/", "http://localhost");
 
     if ((url.pathname === "/v1/users" || url.pathname.startsWith("/v1/users/") || url.pathname === "/v1/me") && req.method === "OPTIONS") {
@@ -909,12 +910,12 @@ export function createToduckServer({ token, dataPath = "/data/state.json", stati
       return;
     }
 
-    if (url.pathname === "/health" && req.method === "GET") {
+    if (url.pathname === "/health" && (req.method === "GET" || req.method === "HEAD")) {
       if (!originAllowed(req)) {
         send(res, 403, JSON.stringify({ error: "Origin not allowed" }));
         return;
       }
-      send(res, 200, JSON.stringify({ ok: true, name: "toduck" }), undefined, corsHeaders(req));
+      send(res, 200, JSON.stringify({ ok: true, name: "toduck" }), undefined, corsHeaders(req), req.method === "HEAD");
       return;
     }
 
@@ -971,7 +972,7 @@ export function createToduckServer({ token, dataPath = "/data/state.json", stati
         return;
       }
 
-      if (!Array.isArray(parsed.tasks) || !Array.isArray(parsed.categories)) {
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !Array.isArray(parsed.tasks) || !Array.isArray(parsed.categories)) {
         send(res, 400, JSON.stringify({ error: "Expected tasks and categories arrays" }), undefined, headers);
         return;
       }
@@ -1046,6 +1047,14 @@ export function createToduckServer({ token, dataPath = "/data/state.json", stati
 
     if ((req.method === "GET" || req.method === "HEAD") && serveStatic(req, res, url.pathname)) return;
     send(res, 404, JSON.stringify({ error: "Not found" }));
+    } catch (error) {
+      if (res.headersSent || res.writableEnded) {
+        res.destroy();
+        return;
+      }
+      const status = error instanceof URIError ? 400 : 500;
+      send(res, status, JSON.stringify({ error: status === 400 ? "Invalid request" : "Internal error" }));
+    }
   });
 }
 
