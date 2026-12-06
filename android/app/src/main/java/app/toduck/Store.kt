@@ -4,6 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -27,15 +30,46 @@ object Store {
         refreshWidgets(context)
     }
 
+    private const val SECRET_PREF = "toduck_secret"
+
+    private fun secretPrefs(context: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+        return EncryptedSharedPreferences.create(
+            context,
+            SECRET_PREF,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+    }
+
     fun credentials(context: Context): Pair<String, String> {
-        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
-        return (prefs.getString(URL_KEY, "") ?: "") to (prefs.getString(TOKEN_KEY, "") ?: "")
+        val secret = secretPrefs(context)
+        val storedUrl = secret.getString(URL_KEY, null)
+        val storedToken = secret.getString(TOKEN_KEY, null)
+        if (storedUrl != null || storedToken != null) {
+            return (storedUrl ?: "") to (storedToken ?: "")
+        }
+        val plain = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val url = plain.getString(URL_KEY, "") ?: ""
+        val token = plain.getString(TOKEN_KEY, "") ?: ""
+        if (url.isNotEmpty() || token.isNotEmpty()) {
+            secret.edit().putString(URL_KEY, url).putString(TOKEN_KEY, token).apply()
+            plain.edit().remove(URL_KEY).remove(TOKEN_KEY).apply()
+        }
+        return url to token
     }
 
     fun saveCredentials(context: Context, url: String, token: String) {
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+        secretPrefs(context).edit()
             .putString(URL_KEY, url.trim().trimEnd('/'))
             .putString(TOKEN_KEY, token.trim())
+            .apply()
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            .remove(URL_KEY)
+            .remove(TOKEN_KEY)
             .apply()
     }
 
@@ -63,9 +97,11 @@ object Store {
     }
 
     fun sync(base: String, token: String, local: Doc): Doc {
+        if (!tokenMayUse(base)) error("Refusing to send the token to a public host over http")
         var current = local
         repeat(3) { attempt ->
             val remote = http(base, token, "GET", null, null)
+            if (remote.code !in 200..299) error(remote.text.ifBlank { "Server responded ${remote.code}" })
             current = Doc(
                 mergeTasks(current.tasks, remote.doc.tasks),
                 mergeCategories(current.categories, remote.doc.categories),

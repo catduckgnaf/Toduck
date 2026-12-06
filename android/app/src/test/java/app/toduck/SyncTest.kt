@@ -14,7 +14,11 @@ import org.junit.Test
 class SyncTest {
     private val local = Doc(emptyList(), listOf(Category("local", "Local", "2026-09-28T10:00:00Z", "2026-09-28T10:00:00Z")))
 
-    private class StubServer(private val alwaysConflict: Boolean = false, private val conflictOnce: Boolean = false) : AutoCloseable {
+    private class StubServer(
+        private val alwaysConflict: Boolean = false,
+        private val conflictOnce: Boolean = false,
+        private val failGet: Boolean = false,
+    ) : AutoCloseable {
         private val socket = ServerSocket(0)
         private val lock = Any()
         private var revision = 0
@@ -50,8 +54,12 @@ class SyncTest {
                 when {
                     request[0] == "GET" && request.getOrNull(1) == "/trace/puts" -> Triple(200, null, JSONArray(puts).toString())
                     request[0] == "GET" -> {
-                        val doc = if (revision == 0) Doc(emptyList(), emptyList()) else Doc(emptyList(), listOf(Category("remote", "Remote", "2026-09-28T11:00:00Z", "2026-09-28T11:00:00Z")))
-                        Triple(200, "\"$revision\"", doc.toJson())
+                        if (failGet) {
+                            Triple(500, "\"$revision\"", "{\"error\":\"unavailable\"}")
+                        } else {
+                            val doc = if (revision == 0) Doc(emptyList(), emptyList()) else Doc(emptyList(), listOf(Category("remote", "Remote", "2026-09-28T11:00:00Z", "2026-09-28T11:00:00Z")))
+                            Triple(200, "\"$revision\"", doc.toJson())
+                        }
                     }
                     request[0] == "PUT" -> {
                         val match = headers["if-match"].orEmpty()
@@ -133,5 +141,41 @@ class SyncTest {
         val moved = advance(tasks[2], "2026-12-06")
         assertEquals("2026-12-07", moved.date)
         assertTrue(!moved.done)
+    }
+
+    @Test fun failedGetDoesNotPut() {
+        StubServer(failGet = true).use { server ->
+            try {
+                Store.sync(server.base, "test-token", local)
+                throw AssertionError("A failed GET must not be treated as empty state")
+            } catch (error: IllegalStateException) {
+                assertTrue(error.message.orEmpty().contains("unavailable"))
+                assertEquals(emptyList<String>(), server.putRevisions())
+            }
+        }
+    }
+
+    @Test fun bearerTokenStaysOffPublicHttp() {
+        assertTrue(tokenMayUse("https://example.com"))
+        assertTrue(tokenMayUse("http://127.0.0.1:8787"))
+        assertTrue(tokenMayUse("http://10.0.2.2:8787"))
+        assertTrue(tokenMayUse("http://192.168.1.20"))
+        assertTrue(tokenMayUse("http://172.16.0.4"))
+        assertTrue(tokenMayUse("http://172.31.255.1"))
+        assertTrue(tokenMayUse("http://localhost"))
+        assertTrue(tokenMayUse("http://toduck.local"))
+        assertTrue(tokenMayUse("http://homeserver"))
+        assertTrue(tokenMayUse("http://[::1]/"))
+        assertTrue(tokenMayUse("http://[fe80::1]/"))
+        assertTrue(!tokenMayUse("http://[2001:db8::1]/"))
+        assertTrue(!tokenMayUse("http://172.32.0.1"))
+        assertTrue(!tokenMayUse("http://example.com"))
+        assertTrue(!tokenMayUse("http://8.8.8.8"))
+        try {
+            Store.sync("http://example.com", "secret", local)
+            throw AssertionError("public http must be refused")
+        } catch (error: IllegalStateException) {
+            assertTrue(error.message.orEmpty().contains("token"))
+        }
     }
 }
