@@ -1,16 +1,16 @@
 ## Summary and user impact
 
-<!-- What changes for someone using Toduck, and why. -->
+<!-- What changes for someone using Toduck, and why. Replace this comment with a real summary. -->
 
 ## Verification and test results
 
-- Checks run:
-- Checks not run and why:
+- Checks run: 
+- Checks not run and why: 
 
 ## Documentation impact
 
-Documentation: updated | not needed
-Reason:
+Documentation: 
+Reason: 
 
 ## Codex review
 
