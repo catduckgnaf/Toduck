@@ -56,18 +56,25 @@ fun todayKey(): String = toKey(Calendar.getInstance())
 fun toKey(c: Calendar): String =
     "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
-fun parseKey(key: String): Calendar {
-    val p = key.split("-")
+fun tryParseKey(key: String): Calendar? {
+    val parts = key.split("-")
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
     return Calendar.getInstance().apply {
-        set(Calendar.YEAR, p[0].toInt())
-        set(Calendar.MONTH, p[1].toInt() - 1)
-        set(Calendar.DAY_OF_MONTH, p[2].toInt())
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, month - 1)
+        set(Calendar.DAY_OF_MONTH, day)
         set(Calendar.HOUR_OF_DAY, 12)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }
 }
+
+fun parseKey(key: String): Calendar =
+    tryParseKey(key) ?: throw IllegalArgumentException("Not a date: $key")
 
 fun addDays(key: String, n: Int): String {
     val c = parseKey(key)
@@ -136,6 +143,13 @@ fun advance(task: Task, today: String = todayKey()): Task {
         val done = !task.done
         return task.copy(done = done, completedAt = if (done) now else null, updatedAt = now)
     }
+    // A repeating task with a date parseKey cannot read used to crash the
+    // activity and the widget. Leave that date alone instead of rewriting it
+    // to today, which would reschedule the task and then sync the fiction.
+    if (task.date != null && tryParseKey(task.date) == null) {
+        val done = !task.done
+        return task.copy(done = done, completedAt = if (done) now else null, updatedAt = now)
+    }
     val anchor = task.date ?: today
     val after = if (task.date != null && task.date > today) task.date else today
     val next = nextOccurrence(anchor, task.repeat, after)
@@ -164,18 +178,34 @@ fun parseDoc(raw: String): Doc {
     )
 }
 
+private fun stableMissingId(task: JSONObject): String {
+    val raw = listOf(
+        task.optString("createdAt"),
+        task.optString("title"),
+        if (!task.has("date") || task.isNull("date")) "" else task.optString("date"),
+        task.optString("updatedAt"),
+        task.optString("notes"),
+    ).joinToString("\u0000")
+    return "missing-" + raw.hashCode().toUInt().toString(16)
+}
+
 private fun parseTasks(array: JSONArray?): List<Task> {
     if (array == null) return emptyList()
     return buildList {
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
+            val rawId = o.optString("id")
+            // A blank id used to collapse every such task into one map entry
+            // in mergeTasks. Keep the row, under an id that stays the same
+            // across parses, instead of dropping it on the next sync.
+            val id = rawId.ifBlank { stableMissingId(o) }
             val repeat = o.optJSONObject("repeat")
             val days = mutableListOf<Int>()
             val dayArr = repeat?.optJSONArray("days")
             if (dayArr != null) for (d in 0 until dayArr.length()) days.add(dayArr.optInt(d))
             add(
                 Task(
-                    id = o.optString("id"),
+                    id = id,
                     title = o.optString("title"),
                     notes = o.optString("notes"),
                     categoryId = if (!o.has("categoryId") || o.isNull("categoryId")) null else o.getString("categoryId"),

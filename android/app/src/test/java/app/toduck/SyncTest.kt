@@ -112,4 +112,26 @@ class SyncTest {
             }
         }
     }
+
+    @Test fun malformedRemoteTasksStaySeparateAndDoNotCrashOnComplete() {
+        val raw = """
+            {"tasks":[
+              {"id":"","title":"One","date":"not-a-date","repeat":{"kind":"daily"},"createdAt":"a","updatedAt":"a"},
+              {"id":"","title":"Two","date":"also-bad","repeat":{"kind":"daily"},"createdAt":"b","updatedAt":"b"},
+              {"id":"ok","title":"Fine","date":"2026-12-01","repeat":{"kind":"daily"},"createdAt":"c","updatedAt":"c"}
+            ]}
+        """.trimIndent()
+        val tasks = parseDoc(raw).tasks
+        assertEquals(3, tasks.size)
+        assertTrue(tasks[0].id != tasks[1].id)
+        assertTrue(tasks[0].id.isNotBlank() && tasks[1].id.isNotBlank())
+        assertEquals(tasks[0].id, parseDoc(raw).tasks[0].id)
+        assertEquals("not-a-date", tasks[0].date)
+        val completed = advance(tasks[0], "2026-12-06")
+        assertEquals("not-a-date", completed.date)
+        assertTrue(completed.done)
+        val moved = advance(tasks[2], "2026-12-06")
+        assertEquals("2026-12-07", moved.date)
+        assertTrue(!moved.done)
+    }
 }
