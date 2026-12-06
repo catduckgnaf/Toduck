@@ -38,6 +38,6 @@ VOLUME /data
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD /app/toduck-server --healthcheck http://127.0.0.1:8787/health
+  CMD /bin/sh -c '/app/toduck-server --healthcheck http://127.0.0.1:$${PORT}/health'
 
 CMD ["/app/toduck-server"]
