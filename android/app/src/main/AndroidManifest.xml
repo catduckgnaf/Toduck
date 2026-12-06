@@ -8,6 +8,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Toduck"
         android:usesCleartextTraffic="true">
+        <!-- Cleartext stays permitted because a network security config cannot
+             name private IP ranges, and self-hosted sync is HTTP on the LAN.
+             Store refuses to send the bearer token to any other http host. -->
         <activity
             android:name=".MainActivity"
             android:exported="true">

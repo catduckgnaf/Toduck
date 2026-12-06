@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
 import java.util.UUID
+import java.net.URI
 
 data class Repeat(
     val kind: String = "none",
@@ -318,4 +319,38 @@ fun Doc.toJson(): String {
         )
     }
     return JSONObject().put("tasks", tasks).put("categories", categories).put("projects", projects).toString()
+}
+
+/** https anywhere. http only for loopback, a single-label or local name, or a private address. */
+fun tokenMayUse(base: String): Boolean {
+    val uri = try {
+        URI(base.trim())
+    } catch (_: Exception) {
+        return false
+    }
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme == "https") return true
+    if (scheme != "http") return false
+    val host = uri.host?.lowercase()?.removePrefix("[")?.removeSuffix("]") ?: return false
+    if (host.contains(':')) return isLocalIp(host)
+    if (host == "localhost" || host.endsWith(".localhost")) return true
+    if (host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".home.arpa")) return true
+    if (!host.contains('.')) return true
+    return isLocalIp(host)
+}
+
+private fun isLocalIp(host: String): Boolean {
+    val v4 = host.split('.')
+    if (v4.size == 4 && v4.all { (it.toIntOrNull() ?: -1) in 0..255 }) {
+        val a = v4[0].toInt()
+        val b = v4[1].toInt()
+        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31) || (a == 169 && b == 254)
+    }
+    if (!host.contains(':')) return false
+    if (host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+    if (host.startsWith("fe80:")) return true
+    if (host.startsWith("fc") || host.startsWith("fd")) return true
+    val mapped = host.substringAfter("::ffff:", "")
+    if (mapped.contains('.')) return isLocalIp(mapped)
+    return false
 }
