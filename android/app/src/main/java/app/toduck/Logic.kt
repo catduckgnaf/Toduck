@@ -58,10 +58,11 @@ fun toKey(c: Calendar): String =
 
 fun parseKey(key: String): Calendar {
     val p = key.split("-")
+    if (p.size != 3) return Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
     return Calendar.getInstance().apply {
-        set(Calendar.YEAR, p[0].toInt())
-        set(Calendar.MONTH, p[1].toInt() - 1)
-        set(Calendar.DAY_OF_MONTH, p[2].toInt())
+        set(Calendar.YEAR, p[0].toIntOrNull() ?: get(Calendar.YEAR))
+        set(Calendar.MONTH, (p[1].toIntOrNull() ?: 1) - 1)
+        set(Calendar.DAY_OF_MONTH, p[2].toIntOrNull() ?: 1)
         set(Calendar.HOUR_OF_DAY, 12)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
@@ -164,23 +165,33 @@ fun parseDoc(raw: String): Doc {
     )
 }
 
+private fun isValidDate(date: String?): Boolean {
+    if (date == null) return true
+    val p = date.split("-")
+    return p.size == 3 && p[0].toIntOrNull() != null && p[1].toIntOrNull() != null && p[2].toIntOrNull() != null
+}
+
 private fun parseTasks(array: JSONArray?): List<Task> {
     if (array == null) return emptyList()
     return buildList {
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isBlank()) continue
+            val date = if (!o.has("date") || o.isNull("date")) null else o.getString("date")
+            if (!isValidDate(date)) continue
             val repeat = o.optJSONObject("repeat")
             val days = mutableListOf<Int>()
             val dayArr = repeat?.optJSONArray("days")
             if (dayArr != null) for (d in 0 until dayArr.length()) days.add(dayArr.optInt(d))
             add(
                 Task(
-                    id = o.optString("id"),
+                    id = id,
                     title = o.optString("title"),
                     notes = o.optString("notes"),
                     categoryId = if (!o.has("categoryId") || o.isNull("categoryId")) null else o.getString("categoryId"),
                     projectId = if (!o.has("projectId") || o.isNull("projectId")) null else o.getString("projectId"),
-                    date = if (!o.has("date") || o.isNull("date")) null else o.getString("date"),
+                    date = date,
                     repeat = Repeat(
                         kind = repeat?.optString("kind", "none") ?: "none",
                         every = repeat?.optInt("every", 1) ?: 1,
