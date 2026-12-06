@@ -911,3 +911,25 @@ test("CORS and origin checks never stand in for authentication", async () => {
     { allowedOrigins: ["https://allowed.example"] },
   );
 });
+
+test("a weak ETag and a bad request do not break the server", async () => {
+  await withServer(async ({ url }) => {
+    const weak = await fetch(`${url}/v1/state`, {
+      method: "PUT",
+      headers: auth({ "Content-Type": "application/json", "If-Match": 'W/"0"' }),
+      body: JSON.stringify({ tasks: [], categories: [] }),
+    });
+    assert.equal(weak.status, 200);
+    const head = await fetch(`${url}/health`, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    const bad = await fetch(`${url}/%zz`);
+    assert.equal(bad.status, 400);
+    const empty = await fetch(`${url}/v1/state`, {
+      method: "PUT",
+      headers: auth({ "Content-Type": "application/json", "If-Match": 'W/"1"' }),
+      body: "null",
+    });
+    assert.equal(empty.status, 400);
+    assert.equal((await fetch(`${url}/health`)).status, 200);
+  });
+});

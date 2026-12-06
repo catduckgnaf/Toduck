@@ -3,6 +3,7 @@ package app.toduck
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
 import java.net.URI
 
@@ -11,6 +12,7 @@ data class Repeat(
     val every: Int = 1,
     val unit: String = "day",
     val days: List<Int> = emptyList(),
+    val day: Int? = null,
 )
 
 data class Category(
@@ -55,7 +57,7 @@ data class Doc(
 fun todayKey(): String = toKey(Calendar.getInstance())
 
 fun toKey(c: Calendar): String =
-    "%04d-%02d-%02d".format(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+    String.format(Locale.ROOT, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
 
 fun tryParseKey(key: String): Calendar? {
     val parts = key.split("-")
@@ -98,9 +100,11 @@ private fun daysInMonth(c: Calendar): Int =
 
 fun nextOccurrence(anchor: String, repeat: Repeat, after: String): String? {
     if (repeat.kind == "none" || (repeat.kind == "days" && repeat.days.isEmpty())) return null
+    val rule = anchorMonth(repeat, anchor)
     var cursor = addDays(after, 1)
-    repeat(800) {
-        if (matches(cursor, anchor, repeat)) return cursor
+    val limit = if (rule.kind == "interval" && rule.unit == "month") rule.every.coerceIn(1, 99) * 32 + 40 else 800
+    repeat(limit) {
+        if (matches(cursor, anchor, rule)) return cursor
         cursor = addDays(cursor, 1)
     }
     return null
@@ -113,7 +117,7 @@ private fun matches(day: String, anchor: String, repeat: Repeat): Boolean {
         "daily" -> true
         "weekdays" -> jsDay(d) != 0 && jsDay(d) != 6
         "weekly" -> jsDay(d) == jsDay(a)
-        "monthly" -> d.get(Calendar.DAY_OF_MONTH) == minOf(a.get(Calendar.DAY_OF_MONTH), daysInMonth(d))
+        "monthly" -> d.get(Calendar.DAY_OF_MONTH) == minOf(monthAnchor(repeat, a), daysInMonth(d))
         "interval" -> {
             val every = repeat.every.coerceIn(1, 99)
             when (repeat.unit) {
@@ -125,7 +129,7 @@ private fun matches(day: String, anchor: String, repeat: Repeat): Boolean {
                     val months = (d.get(Calendar.YEAR) - a.get(Calendar.YEAR)) * 12 +
                         (d.get(Calendar.MONTH) - a.get(Calendar.MONTH))
                     months >= 0 && months % every == 0 &&
-                        d.get(Calendar.DAY_OF_MONTH) == minOf(a.get(Calendar.DAY_OF_MONTH), daysInMonth(d))
+                        d.get(Calendar.DAY_OF_MONTH) == minOf(monthAnchor(repeat, a), daysInMonth(d))
                 }
                 else -> {
                     val diff = daysBetween(anchor, day)
@@ -153,9 +157,23 @@ fun advance(task: Task, today: String = todayKey()): Task {
     }
     val anchor = task.date ?: today
     val after = if (task.date != null && task.date > today) task.date else today
-    val next = nextOccurrence(anchor, task.repeat, after)
+    val rule = anchorMonth(task.repeat, anchor)
+    val next = nextOccurrence(anchor, rule, after)
         ?: return task.copy(done = true, completedAt = now, updatedAt = now)
-    return task.copy(date = next, done = false, completedAt = now, updatedAt = now)
+    return task.copy(date = next, repeat = rule, done = false, completedAt = now, updatedAt = now)
+}
+
+private fun monthAnchor(repeat: Repeat, anchor: Calendar): Int = repeat.day ?: anchor.get(Calendar.DAY_OF_MONTH)
+
+private fun anchorMonth(repeat: Repeat, anchor: String): Repeat {
+    if (repeat.day != null) return repeat
+    val parsed = tryParseKey(anchor) ?: return repeat
+    val day = parsed.get(Calendar.DAY_OF_MONTH)
+    return if (repeat.kind == "monthly" || (repeat.kind == "interval" && repeat.unit == "month")) {
+        repeat.copy(day = day)
+    } else {
+        repeat
+    }
 }
 
 fun repeatLabel(repeat: Repeat): String = when (repeat.kind) {
@@ -217,6 +235,7 @@ private fun parseTasks(array: JSONArray?): List<Task> {
                         every = repeat?.optInt("every", 1) ?: 1,
                         unit = repeat?.optString("unit", "day") ?: "day",
                         days = days,
+                        day = if (repeat != null && repeat.has("day") && !repeat.isNull("day")) repeat.optInt("day") else null,
                     ),
                     done = o.optBoolean("done", false),
                     completedAt = if (!o.has("completedAt") || o.isNull("completedAt")) null else o.getString("completedAt"),
@@ -278,6 +297,7 @@ fun Doc.toJson(): String {
             .put("every", task.repeat.every)
             .put("unit", task.repeat.unit)
             .put("days", JSONArray(task.repeat.days))
+        if (task.repeat.day != null) repeat.put("day", task.repeat.day)
         tasks.put(
             JSONObject()
                 .put("id", task.id)
