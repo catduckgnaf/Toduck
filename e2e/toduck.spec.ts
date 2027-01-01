@@ -225,8 +225,14 @@ test("closing and reopening the app stays connected until Disconnect", async ({ 
 
     app = await openSettings();
     await expect(app.getByText(/^Synced /)).toBeVisible();
+    const otherTab = await openSettings();
+    await expect(otherTab.getByText(/^Synced /)).toBeVisible();
     await app.getByRole("button", { name: "Disconnect" }).click();
     await expect(app.getByText(/Local toducks were not changed/)).toBeVisible();
+    // The other open tab stops using the connection too.
+    await expect(otherTab.getByText("Not connected.")).toBeVisible();
+    await expect(otherTab.getByLabel("Token")).toHaveValue("");
+    await otherTab.close();
     await app.close();
 
     app = await openSettings();

@@ -26,7 +26,7 @@ Object.defineProperty(globalThis, "localStorage", {
   } satisfies Storage,
 });
 
-const { useToduck, syncNow, migrateLegacyPersistKey } = await import("./store.ts");
+const { useToduck, syncNow, bootToduck, migrateLegacyPersistKey } = await import("./store.ts");
 
 function resetState() {
   localStorage.clear();
@@ -125,6 +125,37 @@ test("the server connection survives a restart and Disconnect forgets it", async
   }
   await restart();
   assert.equal(useToduck.getState().serverToken, "");
+});
+
+test("Disconnect in another tab disconnects this one without saving its older list", async () => {
+  resetState();
+  const globals = globalThis as unknown as { window?: unknown };
+  const win = Object.assign(new EventTarget(), { localStorage });
+  globals.window = win;
+  try {
+    useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+    useToduck.setState({ hasHydrated: false });
+    await bootToduck();
+    assert.equal(useToduck.getState().serverToken, "session-secret");
+
+    // What the other tab does: save a newer list and remove the connection.
+    const newer = JSON.stringify({ state: { tasks: [], seeded: true, serverUrl: "", focusDate: "2030-01-01" }, version: 5 });
+    localStorage.setItem("toduck", newer);
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "toduck" }));
+    assert.equal(useToduck.getState().serverToken, "session-secret");
+    localStorage.removeItem("toduck-server");
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "toduck-server" }));
+
+    assert.equal(useToduck.getState().serverUrl, "");
+    assert.equal(useToduck.getState().serverToken, "");
+    assert.equal(localStorage.getItem("toduck"), newer);
+
+    // Later edits here are saved again.
+    useToduck.getState().setView("done");
+    assert.notEqual(localStorage.getItem("toduck"), newer);
+  } finally {
+    delete globals.window;
+  }
 });
 
 test("a saved connection is not used when the saved list is gone", async () => {

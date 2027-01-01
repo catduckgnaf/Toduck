@@ -107,6 +107,26 @@ function loadServer(): { serverUrl: string; serverToken: string } | null {
   }
 }
 
+let skipListSave = false;
+
+/**
+ * Another open tab connected or disconnected: use the same connection here,
+ * so Disconnect stops every tab. This must not save the list, because this
+ * tab's copy may be older than what the other tab just saved.
+ */
+function followServerChange(event: StorageEvent) {
+  // A null key means the whole storage was cleared.
+  if (event.key !== SERVER_KEY && event.key !== null) return;
+  skipListSave = true;
+  try {
+    useToduck.setState({ ...(loadServer() ?? { serverUrl: "", serverToken: "" }), syncStatus: "off", syncError: null });
+  } finally {
+    skipListSave = false;
+  }
+  // Does nothing after a disconnect.
+  void syncNow();
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -390,7 +410,16 @@ export const useToduck = create<State>()(
         }
         return state;
       },
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => {
+        const storage = localStorage;
+        return {
+          getItem: (key) => storage.getItem(key),
+          setItem: (key, value) => {
+            if (!skipListSave) storage.setItem(key, value);
+          },
+          removeItem: (key) => storage.removeItem(key),
+        };
+      }),
       skipHydration: true,
       partialize: (state) => ({
         tasks: state.tasks,
@@ -468,6 +497,7 @@ export function migrateLegacyPersistKey(storage: Pick<Storage, "getItem" | "setI
 export async function bootToduck() {
   if (typeof window === "undefined") return;
   if (useToduck.getState().hasHydrated) return;
+  window.addEventListener("storage", followServerChange);
   migrateLegacyPersistKey(window.localStorage);
   try {
     await Promise.race([

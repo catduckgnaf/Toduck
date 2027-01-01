@@ -410,6 +410,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     };
   }, [serverUrl]);
 
+  // Another tab can connect or disconnect while this dialog is open; do not
+  // keep showing (or offer to save) a connection that is gone.
+  useEffect(() => {
+    setUrl(serverUrl);
+    setToken(serverToken);
+  }, [serverUrl, serverToken]);
+
   function useSameOrigin() {
     if (!sameOrigin) return;
     setUrl(sameOrigin);
