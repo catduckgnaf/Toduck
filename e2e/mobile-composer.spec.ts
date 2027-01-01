@@ -107,3 +107,42 @@ test.describe("desktop", () => {
     await expect(page.getByText("Task name", { exact: true })).toBeVisible();
   });
 });
+
+// The smallest screens that get the full composer: it must fit without a
+// height cap, and still leave the list some room.
+for (const viewport of [
+  { width: 1024, height: 640 },
+  { width: 768, height: 800 },
+]) {
+  test.describe(`full composer at ${viewport.width} by ${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test("is fully open, on screen, and does not scroll inside itself", async ({ page }) => {
+      await boot(page);
+      await expect(page.getByRole("button", { name: "Toduck options" })).toBeHidden();
+      // The preview adds to the composer's height.
+      await page.getByLabel("New toduck").fill("Call the vet tomorrow");
+      await expect(page.getByRole("region", { name: "Task preview" })).toBeVisible();
+      const hidden = await page
+        .locator("form")
+        .filter({ has: page.locator("#new-task") })
+        .evaluate((form) => form.scrollHeight - form.clientHeight);
+      expect(hidden).toBeLessThanOrEqual(0);
+      const box = await layout(page);
+      expect(box.composerBottom).toBeLessThanOrEqual(box.viewport);
+      expect(box.listHeight).toBeGreaterThanOrEqual(96);
+    });
+  });
+}
+
+test.describe("narrow and short window", () => {
+  test.use({ viewport: { width: 768, height: 640 } });
+
+  test("gets the one-row composer because the full one would not fit", async ({ page }) => {
+    await boot(page);
+    await expect(page.getByRole("button", { name: "Toduck options" })).toBeVisible();
+    const box = await layout(page);
+    expect(box.composerBottom).toBeLessThanOrEqual(box.viewport);
+    expect(box.listHeight).toBeGreaterThanOrEqual(box.viewport * 0.6);
+  });
+});

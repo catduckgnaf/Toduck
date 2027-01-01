@@ -1037,7 +1037,7 @@ function Composer({
 
   return (
     <form
-      className="safe-bottom max-h-[70dvh] shrink-0 overflow-y-auto border-t border-line bg-paper px-3 pt-2 roomy:px-5 roomy:pt-3"
+      className="safe-bottom max-h-[70dvh] shrink-0 overflow-y-auto border-t border-line bg-paper px-3 pt-2 roomy:max-h-none roomy:overflow-visible roomy:px-5 roomy:pt-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!cleanTitle) return;
