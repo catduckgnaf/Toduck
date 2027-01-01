@@ -1,5 +1,7 @@
 # Multi-stage build to compile Web UI and package standalone server
-FROM node:22-alpine AS builder
+# Built on the host platform: the output is the same for every target, and
+# running Node or Go under arm64 emulation crashes or hangs at random.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 WORKDIR /app
 COPY package*.json ./
@@ -12,10 +14,11 @@ RUN npm run build
 RUN node scripts/capture-static-index.mjs
 
 # Production runtime image
-FROM golang:1.22-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.22-alpine AS go-builder
+ARG TARGETOS TARGETARCH
 WORKDIR /src
 COPY selfhost/go/go.mod selfhost/go/*.go ./
-RUN CGO_ENABLED=0 go build -o /toduck-server .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o /toduck-server .
 
 FROM node:22-alpine AS runner
 
