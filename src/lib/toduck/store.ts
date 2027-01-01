@@ -524,7 +524,6 @@ export function bindSync({ resumeGapMs = RESUME_SYNC_GAP_MS }: { resumeGapMs?: n
 
   let lastResume = Number.NEGATIVE_INFINITY;
   const resume = () => {
-    if (document.visibilityState === "hidden") return;
     const { serverUrl, serverToken } = useToduck.getState();
     if (!serverUrl || !serverToken) return;
     const now = Date.now();
@@ -532,13 +531,16 @@ export function bindSync({ resumeGapMs = RESUME_SYNC_GAP_MS }: { resumeGapMs?: n
     lastResume = now;
     void syncNow();
   };
-  document.addEventListener("visibilitychange", resume);
+  const onVisibilityChange = () => {
+    if (document.visibilityState !== "hidden") resume();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("online", resume);
 
   return () => {
     unsubscribe();
     window.clearTimeout(timer);
-    document.removeEventListener("visibilitychange", resume);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     window.removeEventListener("online", resume);
   };
 }

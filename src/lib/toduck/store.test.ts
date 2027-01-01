@@ -225,12 +225,19 @@ test("coming back to the app or regaining the network pulls from the server", as
     await settle();
     assert.equal(pulls, 2);
 
+    // Also when the app is open in a background tab.
+    page.visibilityState = "hidden";
+    win.dispatchEvent(new Event("online"));
+    await settle();
+    assert.equal(pulls, 3);
+    page.visibilityState = "visible";
+
     // Unbinding removes the listeners.
     unbind();
     page.dispatchEvent(new Event("visibilitychange"));
     win.dispatchEvent(new Event("online"));
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal(pulls, 2);
+    assert.equal(pulls, 3);
 
     // With the default gap, a burst of resume events starts one sync.
     unbind = bindSync();
@@ -238,7 +245,7 @@ test("coming back to the app or regaining the network pulls from the server", as
     win.dispatchEvent(new Event("online"));
     page.dispatchEvent(new Event("visibilitychange"));
     await settle();
-    assert.equal(pulls, 3);
+    assert.equal(pulls, 4);
 
     // A resume event while disconnected must not use up the gap: connecting
     // and coming back right after still syncs.
@@ -249,7 +256,7 @@ test("coming back to the app or regaining the network pulls from the server", as
     useToduck.getState().setServer("https://tasks.example.com", "session-secret");
     page.dispatchEvent(new Event("visibilitychange"));
     await settle();
-    assert.equal(pulls, 4);
+    assert.equal(pulls, 5);
   } finally {
     unbind();
     globalThis.fetch = originalFetch;
