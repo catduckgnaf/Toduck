@@ -443,6 +443,9 @@ function finishHydration() {
   const today = todayKey();
   try {
     if (!state.seeded) {
+      // No saved list, so forget any saved connection: the samples become the
+      // saved list, and the next start would sync them to that server.
+      saveServer("", "");
       const seed = makeSeed(today);
       useToduck.setState({
         tasks: seed.tasks,
@@ -469,7 +472,6 @@ function finishHydration() {
     const projectFilter =
       state.projectFilter && projects.some((p) => p.id === state.projectFilter && !p.deleted) ? state.projectFilter : null;
     const view = state.view === "later" ? "feed" : state.view;
-    // Only next to a saved list: a fresh seed must not sync its samples.
     useToduck.setState({ hasHydrated: true, focusDate, categoryFilter, projects, tasks, projectFilter, view, ...loadServer() });
   } catch {
     useToduck.setState({ hasHydrated: true, focusDate: today });

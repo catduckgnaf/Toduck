@@ -168,6 +168,12 @@ test("a saved connection is not used when the saved list is gone", async () => {
   // The list was just filled with samples, which must not reach the server.
   assert.equal(useToduck.getState().seeded, true);
   assert.equal(useToduck.getState().serverToken, "");
+
+  // Nor at the next start, when the samples are themselves the saved list.
+  useToduck.setState({ hasHydrated: false });
+  await useToduck.persist.rehydrate();
+  assert.equal(useToduck.getState().tasks.length > 0, true);
+  assert.equal(useToduck.getState().serverToken, "");
 });
 
 test("concurrent local edits while sync is in flight are preserved", async () => {
