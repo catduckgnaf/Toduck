@@ -157,6 +157,11 @@ test("security headers are returned for web responses", async () => {
     assert.equal(response.headers.get("referrer-policy"), "no-referrer");
     assert.match(response.headers.get("content-security-policy") ?? "", /default-src 'self'/);
     assert.match(response.headers.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline'/);
+    // Only this server's own scripts may run, and only this origin may frame
+    // the app: the page holds the bearer token in memory (#57).
+    assert.match(response.headers.get("content-security-policy") ?? "", /script-src 'self' 'unsafe-inline';/);
+    assert.match(response.headers.get("content-security-policy") ?? "", /frame-ancestors 'self'$/);
+    assert.doesNotMatch(response.headers.get("content-security-policy") ?? "", /grok\.com/);
     // The SPA shell is marked so the Web UI can recognise its own server (#106).
     assert.equal(response.headers.get("x-toduck-server"), "1");
     const head = await fetch(`${url}/`, { method: "HEAD" });

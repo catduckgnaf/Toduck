@@ -30,7 +30,7 @@ const defaultMaxBody = 1_500_000
 // carries first-party inline bootstrap scripts (TanStack Start hydration).
 // Without it the served app renders blank. Keep in sync with server.mjs.
 var securityHeaders = map[string]string{
-	"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://grok.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self' https://grok.com",
+	"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
 	"Referrer-Policy":         "no-referrer",
 	"X-Content-Type-Options":  "nosniff",
 }
@@ -1527,6 +1527,8 @@ func contentTypeFor(filePath string) string {
 		return "text/css; charset=utf-8"
 	case ".json":
 		return "application/json; charset=utf-8"
+	case ".webmanifest":
+		return "application/manifest+json; charset=utf-8"
 	case ".svg":
 		return "image/svg+xml"
 	case ".png":

@@ -11,6 +11,7 @@ test("contentTypeFor returns proper MIME types", () => {
   assert.equal(contentTypeFor("image.png"), "image/png");
   assert.equal(contentTypeFor("icon.ico"), "image/x-icon");
   assert.equal(contentTypeFor("data.json"), "application/json; charset=utf-8");
+  assert.equal(contentTypeFor("manifest.webmanifest"), "application/manifest+json; charset=utf-8");
   assert.equal(contentTypeFor("unknown.bin"), "application/octet-stream");
 });
 

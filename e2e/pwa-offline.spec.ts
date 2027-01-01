@@ -62,8 +62,24 @@ test("installed app launches and restarts offline, keeps its tasks, and ignores 
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
+    const policyErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error" && message.text().includes("Content Security Policy")) policyErrors.push(message.text());
+    });
     await page.goto(`${origin}/`);
     await expect(page.getByRole("heading", { name: "Feed" })).toBeVisible({ timeout: 30_000 });
+
+    // The self-hosted shell loads no script from another origin and links
+    // exactly one manifest, the app's own, served as a manifest (#57).
+    const foreignScripts = await page.locator("script[src]").evaluateAll((scripts) =>
+      scripts.map((script) => (script as HTMLScriptElement).src).filter((src) => !src.startsWith(location.origin)),
+    );
+    expect(foreignScripts).toEqual([]);
+    const manifestLinks = await page.locator('link[rel="manifest"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    expect(manifestLinks).toEqual(["/manifest.webmanifest"]);
+    const manifestResponse = await page.request.get(`${origin}/manifest.webmanifest`);
+    expect(manifestResponse.headers()["content-type"]).toContain("application/manifest+json");
+    expect(policyErrors).toEqual([]);
 
     // The worker installs, takes control, and cached the shell plus every build asset.
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), undefined, { timeout: 30_000 });
