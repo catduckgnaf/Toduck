@@ -24,6 +24,17 @@ async function closeSidebarIfOpen(page: Page) {
   if (await close.isVisible().catch(() => false)) await close.click();
 }
 
+/**
+ * On a phone the composer is one row; its date, repeat, tag and project
+ * fields open from the options button. Roomy screens show them always.
+ * Adding a toduck closes them again, so call this before each use.
+ */
+async function openComposerOptions(page: Page) {
+  const toggle = page.getByRole("button", { name: "Toduck options" });
+  if (!(await toggle.isVisible().catch(() => false))) return;
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
 const title = "QA task that survives the feed";
 const token = "qa-token-that-is-longer-than-thirty-two-characters";
 
@@ -104,6 +115,7 @@ test("add, edit, complete, repeat, filter, export, import, settings, and compose
 
   await clickNav(page, /^Feed \d+$/);
   await page.getByLabel("New toduck").fill("Repeating QA task");
+  await openComposerOptions(page);
   await page.getByLabel("Repeat", { exact: true }).selectOption("daily");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await clickNav(page, /^Repeats/);
@@ -234,6 +246,7 @@ test("row controls: one-click date picker, category picker, and repeat checkbox 
 
   // Checking off a repeating task moves it to its next date; it is not "done".
   await page.getByLabel("New toduck").fill("Recurring quick task");
+  await openComposerOptions(page);
   await page.getByLabel("Repeat", { exact: true }).selectOption("daily");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const dailyRow = page.getByRole("listitem").filter({ hasText: "Recurring quick task" });
@@ -288,6 +301,7 @@ test("task details open as a right-side pane with focus, Escape, and repeat feed
     .getByRole("button", { name: /^Today \d+$/ })
     .click();
   await page.getByLabel("New toduck").fill("Pane QA task");
+  await openComposerOptions(page);
   await page.getByLabel("Repeat", { exact: true }).selectOption("daily");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("listitem").filter({ hasText: "Pane QA task" });
@@ -385,6 +399,7 @@ test("composer quick dates set the new toduck's date", async ({ page }) => {
   const nextSunday = key(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 13));
 
   await page.getByLabel("New toduck").fill("Preset date task");
+  await openComposerOptions(page);
   await page.getByRole("button", { name: "Next week", exact: true }).click();
   await page.getByRole("button", { name: "Add", exact: true }).click();
   const row = page.getByRole("listitem").filter({ hasText: "Preset date task" });
@@ -680,6 +695,7 @@ test("sidebar hosts All Tasks, Workflow, and Projects", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Show toducks in QA Project/ })).toBeVisible();
 
   await page.getByLabel("New toduck").fill("Project QA toduck");
+  await openComposerOptions(page);
   await page.getByLabel("Project", { exact: true }).selectOption({ label: "QA Project" });
   await composer.getByRole("button", { name: "Add", exact: true }).click();
 

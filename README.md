@@ -8,6 +8,7 @@ Toduck 1.3.2 is a local-first task inbox. Every toduck has a date. The list stay
 * Feed, day, upcoming, overdue, repeats, completed, workflow, and project views
 * Tags, projects, search, and JSON backup
 * Natural language entry in the composer: type a date, time, or repeat in the task name — “Call mom tomorrow at 3pm”, “Gym every Mon Wed Fri”, “Pay bill Dec 5” — and check the editable preview before adding. Quoted text stays literal, typo'd words are offered as suggestions (never silently corrected), and ambiguous input such as “12/5” or “at 5” is offered as a choice. `+Project`, `#tag`, and `!high` set a project, tag, and priority. Times and priorities save as visible note lines, since tasks have no time or priority field.
+* On a phone the composer is a single row (name and Add) so the list keeps the screen; its date, repeat, tag, project, and details fields open from the options button beside it
 * Installable PWA
 * Docker image tags: `latest` for releases, plus floating `develop` and `nightly` tags built only from a green `main`
 
@@ -36,7 +37,7 @@ npm run build
 npm run test:e2e
 ```
 
-Playwright browser tests exercise the core task flow at desktop and 390 by 844 mobile viewports.
+Playwright browser tests exercise the core task flow at desktop and 390 by 844 mobile viewports, and the composer layout at a 390 by 664 phone viewport with browser toolbars, in landscape, and on desktop.
 
 ## Self hosting
 

@@ -28,6 +28,16 @@
   --text-display--letter-spacing: -0.03em;
 }
 
+/* Room for the whole composer next to a usable list. Below 64rem wide its
+   fields wrap and it grows to about 600px, so it needs a taller screen
+   there. Phones (either orientation) and short windows get the one-row
+   composer instead. */
+@custom-variant roomy {
+  @media (min-width: 64rem) and (min-height: 40rem), (min-width: 48rem) and (min-height: 50rem) {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;

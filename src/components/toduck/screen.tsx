@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Menu, Settings, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Menu, Settings, SlidersHorizontal, X } from "lucide-react";
 import { Detail } from "@/components/toduck/detail";
 import { CategoriesDialog, ProjectsDialog, SettingsDialog } from "@/components/toduck/settings";
 import { Button, CategoryPicker, Chip, Modal, ProjectPicker, RepeatChooser } from "@/components/toduck/ui";
@@ -845,6 +845,11 @@ function Composer({
   // was never consumed by the parser, so it is stripped from the
   // saved title only once the user has said what it means.
   const [resolvedSpans, setResolvedSpans] = useState<string[]>([]);
+  // On a phone the full composer is taller than the screen, so it starts
+  // as one row (name + Add) and the list keeps the room. The rest opens
+  // from the options button. Roomy screens always show everything; see
+  // the `roomy` variant in styles.css.
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   useEffect(() => {
     setDate(defaultDate);
@@ -1032,7 +1037,7 @@ function Composer({
 
   return (
     <form
-      className="safe-bottom shrink-0 border-t border-line bg-paper px-5 pt-3"
+      className="safe-bottom max-h-[70dvh] shrink-0 overflow-y-auto border-t border-line bg-paper px-3 pt-2 roomy:max-h-none roomy:overflow-visible roomy:px-5 roomy:pt-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!cleanTitle) return;
@@ -1050,12 +1055,15 @@ function Composer({
         setNlPriority(null);
         setIgnoreParse(false);
         setResolvedSpans([]);
+        setOptionsOpen(false);
         lastSyncedRef.current = null;
       }}
     >
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
-          <label className={labelClass} htmlFor="new-task">
+          {/* The input carries its own aria-label, so hiding this visible
+              label on small screens costs no accessible name. */}
+          <label className="mb-1 hidden text-xs font-medium text-muted roomy:block" htmlFor="new-task">
             Task name
           </label>
           <input
@@ -1065,8 +1073,21 @@ function Composer({
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Add a toduck"
             aria-label="New toduck"
+            enterKeyHint="done"
           />
         </div>
+        <button
+          type="button"
+          className={`grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink roomy:hidden ${
+            optionsOpen ? "bg-ink text-paper" : "bg-paper-2 text-ink"
+          }`}
+          aria-label="Toduck options"
+          aria-expanded={optionsOpen}
+          aria-controls="new-task-options"
+          onClick={() => setOptionsOpen((open) => !open)}
+        >
+          <SlidersHorizontal className="size-5" />
+        </button>
         <Button type="submit" variant="primary" disabled={!cleanTitle}>
           Add
         </Button>
@@ -1161,6 +1182,7 @@ function Composer({
           </p>
         </div>
       )}
+      <div id="new-task-options" className={optionsOpen ? "" : "hidden roomy:block"}>
       <div className="mt-2">
         <label className={labelClass} htmlFor="new-notes">
           Details
@@ -1267,6 +1289,7 @@ function Composer({
         repeat in the task name — “tomorrow”, “every Monday”, “at 3pm” — and check the preview before
         adding.
       </p>
+      </div>
     </form>
   );
 }
