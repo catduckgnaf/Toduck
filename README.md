@@ -68,7 +68,7 @@ See [the Android guide](android/README.md) for build and connection instructions
 
 ## Data and security
 
-Tasks remain in browser storage unless synchronization is configured. The server address may be remembered, but the bearer token is kept only in the current browser session and is cleared when disconnected. Use a unique token of at least 32 characters and put TLS or a trusted private network in front of any remote deployment.
+Tasks remain in browser storage unless synchronization is configured. The server address and bearer token are then remembered in that browser's storage, unencrypted, until you choose Disconnect in Settings, so disconnect on a shared computer. Use a unique token of at least 32 characters and put TLS or a trusted private network in front of any remote deployment.
 
 ## License
 

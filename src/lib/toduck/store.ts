@@ -79,6 +79,54 @@ type State = {
   clearDone: () => void;
 };
 
+const SERVER_KEY = "toduck-server";
+
+/**
+ * Remember the server connection across restarts. The address and token are
+ * saved together under their own key, and only when the connection changes:
+ * in the main "toduck" blob, which every open tab rewrites on each edit, a
+ * second tab could bring a token back after Disconnect or pair it with a
+ * different server's address.
+ */
+function saveServer(url: string, token: string) {
+  try {
+    if (url && token) localStorage.setItem(SERVER_KEY, JSON.stringify({ url, token }));
+    else localStorage.removeItem(SERVER_KEY);
+  } catch {
+    // Storage unavailable: the connection lasts until the app closes.
+  }
+}
+
+function loadServer(): { serverUrl: string; serverToken: string } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SERVER_KEY) ?? "null") as { url?: unknown; token?: unknown } | null;
+    if (!saved || typeof saved.url !== "string" || typeof saved.token !== "string") return null;
+    return saved.url && saved.token ? { serverUrl: saved.url, serverToken: saved.token } : null;
+  } catch {
+    return null;
+  }
+}
+
+let skipListSave = false;
+
+/**
+ * Another open tab connected or disconnected: use the same connection here,
+ * so Disconnect stops every tab. This must not save the list, because this
+ * tab's copy may be older than what the other tab just saved.
+ */
+function followServerChange(event: StorageEvent) {
+  // A null key means the whole storage was cleared.
+  if (event.key !== SERVER_KEY && event.key !== null) return;
+  skipListSave = true;
+  try {
+    useToduck.setState({ ...(loadServer() ?? { serverUrl: "", serverToken: "" }), syncStatus: "off", syncError: null });
+  } finally {
+    skipListSave = false;
+  }
+  // Does nothing after a disconnect.
+  void syncNow();
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -294,13 +342,15 @@ export const useToduck = create<State>()(
           notice: noticeOf("Project removed", prev.tasks, prev.categories, prev.projects),
         });
       },
-      setServer: (serverUrl, serverToken) =>
+      setServer: (serverUrl, serverToken) => {
+        saveServer(serverUrl, serverToken);
         set({
           serverUrl,
           serverToken,
-          syncStatus: serverUrl && serverToken ? "off" : "off",
+          syncStatus: "off",
           syncError: null,
-        }),
+        });
+      },
       importDoc: (doc) => {
         const prev = get();
         set({
@@ -360,7 +410,16 @@ export const useToduck = create<State>()(
         }
         return state;
       },
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => {
+        const storage = localStorage;
+        return {
+          getItem: (key) => storage.getItem(key),
+          setItem: (key, value) => {
+            if (!skipListSave) storage.setItem(key, value);
+          },
+          removeItem: (key) => storage.removeItem(key),
+        };
+      }),
       skipHydration: true,
       partialize: (state) => ({
         tasks: state.tasks,
@@ -384,6 +443,9 @@ function finishHydration() {
   const today = todayKey();
   try {
     if (!state.seeded) {
+      // No saved list, so forget any saved connection: the samples become the
+      // saved list, and the next start would sync them to that server.
+      saveServer("", "");
       const seed = makeSeed(today);
       useToduck.setState({
         tasks: seed.tasks,
@@ -410,7 +472,7 @@ function finishHydration() {
     const projectFilter =
       state.projectFilter && projects.some((p) => p.id === state.projectFilter && !p.deleted) ? state.projectFilter : null;
     const view = state.view === "later" ? "feed" : state.view;
-    useToduck.setState({ hasHydrated: true, focusDate, categoryFilter, projects, tasks, projectFilter, view });
+    useToduck.setState({ hasHydrated: true, focusDate, categoryFilter, projects, tasks, projectFilter, view, ...loadServer() });
   } catch {
     useToduck.setState({ hasHydrated: true, focusDate: today });
   }
@@ -437,6 +499,7 @@ export function migrateLegacyPersistKey(storage: Pick<Storage, "getItem" | "setI
 export async function bootToduck() {
   if (typeof window === "undefined") return;
   if (useToduck.getState().hasHydrated) return;
+  window.addEventListener("storage", followServerChange);
   migrateLegacyPersistKey(window.localStorage);
   try {
     await Promise.race([

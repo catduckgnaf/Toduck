@@ -45,8 +45,8 @@ cd selfhost/go && go test ./...
   `selfhost/go/server.go` and `selfhost/server.mjs`, and extend the route
   table in the "every API route" tests in both server test files.
 - Tasks stay in browser storage unless sync is configured. The sync token
-  (`TODUCK_TOKEN`, at least 32 characters) is kept only in the browser
-  session — never commit it. See `selfhost/README.md` for the sync API,
+  (`TODUCK_TOKEN`, at least 32 characters) is remembered in browser storage
+  under its own key (`toduck-server`) until Disconnect — never commit it. See `selfhost/README.md` for the sync API,
   Docker, and Unraid details.
 - Preview/runtime scratch files live under `.preview/` (gitignored). The
   production build output lands in `.vercel/output/` (also gitignored) —

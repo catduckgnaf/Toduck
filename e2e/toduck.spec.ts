@@ -202,6 +202,49 @@ test("add, edit, complete, repeat, filter, export, import, settings, and compose
   expect(browserErrors).toEqual([]);
 });
 
+test("closing and reopening the app stays connected until Disconnect", async ({ browser }, testInfo) => {
+  // Its own context: the shared page clears storage on every load.
+  const context = await browser.newContext();
+  const openSettings = async () => {
+    const app = await context.newPage();
+    await app.goto("/");
+    await expect(app.getByRole("heading", { name: "Feed" })).toBeVisible({ timeout: 30_000 });
+    await openSidebarIfNeeded(app);
+    await app.getByRole("button", { name: "Settings" }).click();
+    return app;
+  };
+  const port = 19793 + testInfo.workerIndex;
+  const server = await startSyncServer(port);
+  try {
+    let app = await openSettings();
+    await app.getByLabel("Address").fill(`http://127.0.0.1:${port}`);
+    await app.getByLabel("Token").fill(token);
+    await app.getByRole("button", { name: "Save and sync" }).click();
+    await expect(app.getByText(/Connected\./)).toBeVisible();
+    await app.close();
+
+    app = await openSettings();
+    await expect(app.getByText(/^Synced /)).toBeVisible();
+    const otherTab = await openSettings();
+    await expect(otherTab.getByText(/^Synced /)).toBeVisible();
+    await app.getByRole("button", { name: "Disconnect" }).click();
+    await expect(app.getByText(/Local toducks were not changed/)).toBeVisible();
+    // The other open tab stops using the connection too.
+    await expect(otherTab.getByText("Not connected.")).toBeVisible();
+    await expect(otherTab.getByLabel("Token")).toHaveValue("");
+    await otherTab.close();
+    await app.close();
+
+    app = await openSettings();
+    await expect(app.getByText("Not connected.")).toBeVisible();
+    await expect(app.getByLabel("Token")).toHaveValue("");
+  } finally {
+    await context.close();
+    server.child.kill();
+    await rm(server.directory, { recursive: true, force: true });
+  }
+});
+
 test("row controls: one-click date picker, category picker, and repeat checkbox advancing", async ({ page }) => {
   const key = (date: Date) => {
     const y = date.getFullYear();

@@ -99,6 +99,83 @@ test("persisted state excludes the bearer token", () => {
   assert.equal("serverToken" in persisted, false);
 });
 
+test("the server connection survives a restart and Disconnect forgets it", async () => {
+  resetState();
+  const restart = async () => {
+    const list = localStorage.getItem("toduck");
+    useToduck.setState({ serverUrl: "", serverToken: "", hasHydrated: false });
+    if (list !== null) localStorage.setItem("toduck", list);
+    await useToduck.persist.rehydrate();
+  };
+
+  useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+  await restart();
+  assert.equal(useToduck.getState().serverUrl, "https://tasks.example.com");
+  assert.equal(useToduck.getState().serverToken, "session-secret");
+
+  // Another tab rewriting the list with an older address must not send this
+  // token to that address.
+  useToduck.setState({ serverUrl: "https://old.example.com" });
+  await restart();
+  assert.equal(useToduck.getState().serverUrl, "https://tasks.example.com");
+
+  useToduck.getState().setServer("", "");
+  for (let i = 0; i < localStorage.length; i += 1) {
+    assert.equal(localStorage.getItem(localStorage.key(i) ?? "")?.includes("session-secret"), false);
+  }
+  await restart();
+  assert.equal(useToduck.getState().serverToken, "");
+});
+
+test("Disconnect in another tab disconnects this one without saving its older list", async () => {
+  resetState();
+  const { bootToduck } = await import("./store.ts");
+  const globals = globalThis as unknown as { window?: unknown };
+  const win = Object.assign(new EventTarget(), { localStorage });
+  globals.window = win;
+  try {
+    useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+    useToduck.setState({ hasHydrated: false });
+    await bootToduck();
+    assert.equal(useToduck.getState().serverToken, "session-secret");
+
+    // What the other tab does: save a newer list and remove the connection.
+    const newer = JSON.stringify({ state: { tasks: [], seeded: true, serverUrl: "", focusDate: "2030-01-01" }, version: 5 });
+    localStorage.setItem("toduck", newer);
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "toduck" }));
+    assert.equal(useToduck.getState().serverToken, "session-secret");
+    localStorage.removeItem("toduck-server");
+    win.dispatchEvent(Object.assign(new Event("storage"), { key: "toduck-server" }));
+
+    assert.equal(useToduck.getState().serverUrl, "");
+    assert.equal(useToduck.getState().serverToken, "");
+    assert.equal(localStorage.getItem("toduck"), newer);
+
+    // Later edits here are saved again.
+    useToduck.getState().setView("done");
+    assert.notEqual(localStorage.getItem("toduck"), newer);
+  } finally {
+    delete globals.window;
+  }
+});
+
+test("a saved connection is not used when the saved list is gone", async () => {
+  resetState();
+  useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+  useToduck.setState({ serverUrl: "", serverToken: "", seeded: false, hasHydrated: false });
+  localStorage.removeItem("toduck");
+  await useToduck.persist.rehydrate();
+  // The list was just filled with samples, which must not reach the server.
+  assert.equal(useToduck.getState().seeded, true);
+  assert.equal(useToduck.getState().serverToken, "");
+
+  // Nor at the next start, when the samples are themselves the saved list.
+  useToduck.setState({ hasHydrated: false });
+  await useToduck.persist.rehydrate();
+  assert.equal(useToduck.getState().tasks.length > 0, true);
+  assert.equal(useToduck.getState().serverToken, "");
+});
+
 test("concurrent local edits while sync is in flight are preserved", async () => {
   resetState();
   let releaseServer: () => void = () => {};

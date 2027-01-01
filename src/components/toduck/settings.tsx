@@ -410,6 +410,13 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     };
   }, [serverUrl]);
 
+  // Another tab can connect or disconnect while this dialog is open; do not
+  // keep showing (or offer to save) a connection that is gone.
+  useEffect(() => {
+    setUrl(serverUrl);
+    setToken(serverToken);
+  }, [serverUrl, serverToken]);
+
   function useSameOrigin() {
     if (!sameOrigin) return;
     setUrl(sameOrigin);
@@ -502,8 +509,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <section>
         <SectionLabel>Your server</SectionLabel>
         <p className="mt-2 text-sm text-pretty text-muted">
-          Optional. Leave this blank to keep everything here. The address is remembered, but the token is held only for
-          this open browser session. External clients such as Android use the same server token separately.
+          Optional. Leave this blank to keep everything here. The address and token are remembered in this browser until
+          you disconnect, so use Disconnect on a shared computer. External clients such as Android use the same server token separately.
         </p>
         {sameOrigin && !serverUrl ? (
           <div className="mt-3 rounded-2xl bg-paper-2 px-4 py-3">
