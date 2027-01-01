@@ -525,6 +525,8 @@ export function bindSync({ resumeGapMs = RESUME_SYNC_GAP_MS }: { resumeGapMs?: n
   let lastResume = Number.NEGATIVE_INFINITY;
   const resume = () => {
     if (document.visibilityState === "hidden") return;
+    const { serverUrl, serverToken } = useToduck.getState();
+    if (!serverUrl || !serverToken) return;
     const now = Date.now();
     if (now - lastResume < resumeGapMs) return;
     lastResume = now;

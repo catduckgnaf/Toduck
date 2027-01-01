@@ -239,6 +239,17 @@ test("coming back to the app or regaining the network pulls from the server", as
     page.dispatchEvent(new Event("visibilitychange"));
     await settle();
     assert.equal(pulls, 3);
+
+    // A resume event while disconnected must not use up the gap: connecting
+    // and coming back right after still syncs.
+    unbind();
+    useToduck.getState().setServer("", "");
+    unbind = bindSync();
+    page.dispatchEvent(new Event("visibilitychange"));
+    useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+    page.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    assert.equal(pulls, 4);
   } finally {
     unbind();
     globalThis.fetch = originalFetch;
