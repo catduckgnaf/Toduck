@@ -26,7 +26,7 @@ Object.defineProperty(globalThis, "localStorage", {
   } satisfies Storage,
 });
 
-const { useToduck, syncNow, bootToduck, migrateLegacyPersistKey } = await import("./store.ts");
+const { useToduck, syncNow, migrateLegacyPersistKey } = await import("./store.ts");
 
 function resetState() {
   localStorage.clear();
@@ -129,6 +129,7 @@ test("the server connection survives a restart and Disconnect forgets it", async
 
 test("Disconnect in another tab disconnects this one without saving its older list", async () => {
   resetState();
+  const { bootToduck } = await import("./store.ts");
   const globals = globalThis as unknown as { window?: unknown };
   const win = Object.assign(new EventTarget(), { localStorage });
   globals.window = win;
