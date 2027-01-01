@@ -28,6 +28,15 @@
   --text-display--letter-spacing: -0.03em;
 }
 
+/* Room for the whole composer next to a usable list: a wide and tall
+   screen. Phones (either orientation) and short windows get the one-row
+   composer instead. */
+@custom-variant roomy {
+  @media (min-width: 48rem) and (min-height: 40rem) {
+    @slot;
+  }
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
