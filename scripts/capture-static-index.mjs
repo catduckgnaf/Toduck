@@ -12,6 +12,21 @@ export function missingAssets(html, dir) {
   });
 }
 
+/**
+ * The self-hosted shell without the app-builder platform's head tags. The
+ * preview server injects them into every document it renders, but a
+ * self-hosted Toduck has no use for them: the banner script is a third-party
+ * script in a page that holds the sync token (and the self-host server's
+ * Content-Security-Policy blocks it), and the platform manifest link points at
+ * a route only the platform serves. The app's own manifest link stays.
+ */
+export function selfHostShell(html) {
+  return String(html)
+    .replace(/<script\b[^>]*\bsrc="https:\/\/grok\.com\/[^"]*"[^>]*>\s*<\/script>/gi, "")
+    .replace(/<link\b[^>]*\bhref="\/__grok\/manifest\.(?:webmanifest|json)"[^>]*>/gi, "")
+    .replace(/<meta\b[^>]*\b(?:name="grok-project-id"|property="grok:app_id")[^>]*>/gi, "");
+}
+
 async function main() {
   const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
   const staticDir = join(root, ".vercel/output/static");
@@ -46,7 +61,7 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    writeFileSync(join(staticDir, "index.html"), html);
+    writeFileSync(join(staticDir, "index.html"), selfHostShell(html));
     console.log("Wrote static index.html");
   } finally {
     preview.kill();

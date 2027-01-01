@@ -197,6 +197,18 @@ func TestBodyLimitAndCORSAndHeaders(t *testing.T) {
 	if page.StatusCode != 200 || readBody(page) != "home" || page.Header.Get("X-Content-Type-Options") != "nosniff" || page.Header.Get("Referrer-Policy") != "no-referrer" || !strings.Contains(page.Header.Get("Content-Security-Policy"), "default-src 'self'") || !strings.Contains(page.Header.Get("Content-Security-Policy"), "script-src 'self' 'unsafe-inline'") || page.Header.Get("X-Toduck-Server") != "1" {
 		t.Fatalf("security headers missing: %d %v", page.StatusCode, page.Header)
 	}
+	// The web app manifest is served as a manifest, not as a download.
+	os.WriteFile(filepath.Join(dir, "manifest.webmanifest"), []byte("{}"), 0o644)
+	manifest, _ := http.Get(server.URL + "/manifest.webmanifest")
+	if manifest.StatusCode != 200 || manifest.Header.Get("Content-Type") != "application/manifest+json; charset=utf-8" {
+		t.Fatalf("manifest content type: %d %q", manifest.StatusCode, manifest.Header.Get("Content-Type"))
+	}
+	manifest.Body.Close()
+	// Only this server's own scripts may run, and only this origin may frame
+	// the app: the page holds the bearer token in memory (#57).
+	if csp := page.Header.Get("Content-Security-Policy"); strings.Contains(csp, "grok.com") || !strings.Contains(csp, "script-src 'self' 'unsafe-inline';") || !strings.HasSuffix(csp, "frame-ancestors 'self'") {
+		t.Fatalf("Content-Security-Policy allows another origin: %q", csp)
+	}
 	fallback, _ := http.Get(server.URL + "/missing")
 	if fallback.StatusCode != 200 || readBody(fallback) != "home" {
 		t.Fatalf("fallback status %d", fallback.StatusCode)
