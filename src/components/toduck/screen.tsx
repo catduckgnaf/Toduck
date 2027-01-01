@@ -597,6 +597,9 @@ function groupHorizon(key: string, today: string): Horizon {
   return "this-week";
 }
 
+/** Hit area of a row's tag, project, and repeat control; the label inside keeps its own look. */
+const ROW_META_HIT = "pointer-coarse:px-1.5 pointer-coarse:pt-1.5 pointer-coarse:pb-2";
+
 function TaskRow({
   task,
   category,
@@ -627,30 +630,33 @@ function TaskRow({
 
   return (
     <li className="border-b border-line px-3 md:px-4">
-      <div className="flex items-center gap-2 py-1.5">
+      {/* On a touch screen (pointer-coarse) the row's padding moves into its
+          controls, so each one's hit area fills its half of the row with no
+          dead space between them; the text stays where it was (#77). */}
+      <div className="flex items-center gap-2 py-1.5 pointer-coarse:py-0">
         <button
           type="button"
           role="checkbox"
           aria-checked={task.done}
           aria-label={task.repeat.kind === "none" ? `Complete ${task.title}` : `Done. Move ${task.title} to the next time`}
-          className="grid size-9 shrink-0 place-items-center"
+          className="grid size-9 shrink-0 place-items-center pointer-coarse:size-11"
           onClick={() => toggleTask(task.id)}
         >
           <span className={`grid size-4 place-items-center rounded-full border border-ink text-[10px] text-paper ${task.done ? "bg-ink" : "bg-transparent"}`}>
             {task.done ? "✓" : ""}
           </span>
         </button>
-        <div className="min-w-0 flex-1 py-0.5 text-left">
+        <div className="min-w-0 flex-1 py-0.5 text-left pointer-coarse:py-0">
           <div className="flex min-w-0 items-baseline gap-2">
             <button
               type="button"
-              className="min-w-0 flex-[0_1_auto] truncate text-left"
+              className="min-w-0 flex-[0_1_auto] truncate text-left pointer-coarse:pt-2 pointer-coarse:pb-1"
               onClick={(event) => onOpen(event.currentTarget)}
               aria-label={`Details for ${task.title}`}
             >
               <span className={`block truncate text-sm font-medium ${task.done ? "text-muted line-through" : "text-ink"}`}>{task.title}</span>
             </button>
-            <div className={`relative shrink-0 rounded px-1 py-0.5 text-xs font-medium tabular-nums whitespace-nowrap ${horizonClass(horizon)}`}>
+            <div className={`relative shrink-0 rounded px-1 py-0.5 text-xs font-medium tabular-nums whitespace-nowrap pointer-coarse:px-2 pointer-coarse:pt-2.5 pointer-coarse:pb-1.5 ${horizonClass(horizon)}`}>
               <span aria-hidden="true">{formatWhen(when, today)}</span>
               <input
                 type="date"
@@ -670,40 +676,46 @@ function TaskRow({
               />
             </div>
           </div>
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 pointer-coarse:-ml-1.5 pointer-coarse:mt-0 pointer-coarse:gap-0">
             <button
               type="button"
-              className={category ? "max-w-[8rem] truncate rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none" : "shrink-0 text-[11px] text-faint"}
-              style={category ? { color: categoryTone(category), background: "rgb(255 255 255 / 0.06)" } : undefined}
+              className={`${ROW_META_HIT} ${category ? "min-w-0" : "shrink-0"}`}
               aria-label={`Change tag for ${task.title}`}
               onClick={(event) => {
                 event.stopPropagation();
                 setCategoryOpen(true);
               }}
             >
-              {category ?? "Add tag"}
+              <span
+                className={category ? "block max-w-[8rem] truncate rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-none" : "block text-[11px] text-faint"}
+                style={category ? { color: categoryTone(category), background: "rgb(255 255 255 / 0.06)" } : undefined}
+              >
+                {category ?? "Add tag"}
+              </span>
             </button>
             <button
               type="button"
-              className={project ? "max-w-[8rem] truncate text-[11px] text-muted" : "shrink-0 text-[11px] text-faint"}
+              className={`${ROW_META_HIT} ${project ? "min-w-0" : "shrink-0"}`}
               aria-label={`Change project for ${task.title}`}
               onClick={(event) => {
                 event.stopPropagation();
                 setProjectOpen(true);
               }}
             >
-              {project ?? "Add project"}
+              <span className={project ? "block max-w-[8rem] truncate text-[11px] text-muted" : "block text-[11px] text-faint"}>
+                {project ?? "Add project"}
+              </span>
             </button>
             <button
               type="button"
-              className="shrink-0 text-[11px] text-muted"
+              className={`${ROW_META_HIT} shrink-0`}
               aria-label={`Change repeat for ${task.title}`}
               onClick={(event) => {
                 event.stopPropagation();
                 setRepeatOpen(true);
               }}
             >
-              {repeatLabel(task.repeat, "short")}
+              <span className="block text-[11px] text-muted">{repeatLabel(task.repeat, "short")}</span>
             </button>
           </span>
           {!compact && notePreviewSafe(task.notes) ? (
