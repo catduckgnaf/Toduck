@@ -26,7 +26,7 @@ Object.defineProperty(globalThis, "localStorage", {
   } satisfies Storage,
 });
 
-const { useToduck, syncNow, migrateLegacyPersistKey } = await import("./store.ts");
+const { useToduck, syncNow, bindSync, migrateLegacyPersistKey } = await import("./store.ts");
 
 function resetState() {
   localStorage.clear();
@@ -166,6 +166,102 @@ test("failed synchronization records an actionable connection error", async () =
     assert.match(state.syncError ?? "", /Could not reach the server/);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("coming back to the app or regaining the network pulls from the server", async () => {
+  resetState();
+  // The store runs in a browser; give this test the two event targets
+  // bindSync listens on, and take them away again afterwards.
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  const win = Object.assign(new EventTarget(), {
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  });
+  const globals = globalThis as unknown as { window?: unknown; document?: unknown };
+  globals.window = win;
+  globals.document = page;
+
+  let pulls = 0;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/v1/state") && (!init?.method || init.method === "GET")) {
+      pulls += 1;
+      return new Response(JSON.stringify({ tasks: [], categories: [] }), { status: 200, headers: { ETag: '"0"' } });
+    }
+    if (url.endsWith("/v1/state") && init?.method === "PUT") {
+      return new Response(JSON.stringify({ ok: true, revision: 1 }), { status: 200, headers: { ETag: '"1"' } });
+    }
+    return originalFetch(input, init);
+  };
+  const settle = async () => {
+    for (let turn = 0; turn < 50 && useToduck.getState().syncStatus !== "ok"; turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    useToduck.setState({ syncStatus: "off" });
+  };
+
+  let unbind = bindSync({ resumeGapMs: 0 });
+  try {
+    // Nothing is connected yet: coming back must not call any server.
+    page.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("online"));
+    assert.equal(pulls, 0);
+
+    useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+
+    // Going to the background does nothing; coming back pulls.
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(pulls, 0);
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    assert.equal(pulls, 1);
+
+    // The network coming back pulls too.
+    win.dispatchEvent(new Event("online"));
+    await settle();
+    assert.equal(pulls, 2);
+
+    // Also when the app is open in a background tab.
+    page.visibilityState = "hidden";
+    win.dispatchEvent(new Event("online"));
+    await settle();
+    assert.equal(pulls, 3);
+    page.visibilityState = "visible";
+
+    // Unbinding removes the listeners.
+    unbind();
+    page.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("online"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(pulls, 3);
+
+    // With the default gap, a burst of resume events starts one sync.
+    unbind = bindSync();
+    page.dispatchEvent(new Event("visibilitychange"));
+    win.dispatchEvent(new Event("online"));
+    page.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    assert.equal(pulls, 4);
+
+    // A resume event while disconnected must not use up the gap: connecting
+    // and coming back right after still syncs.
+    unbind();
+    useToduck.getState().setServer("", "");
+    unbind = bindSync();
+    page.dispatchEvent(new Event("visibilitychange"));
+    useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+    page.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    assert.equal(pulls, 5);
+  } finally {
+    unbind();
+    globalThis.fetch = originalFetch;
+    delete globals.window;
+    delete globals.document;
   }
 });
 

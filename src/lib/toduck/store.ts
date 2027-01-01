@@ -500,9 +500,19 @@ export async function pushNow() {
   await syncNow();
 }
 
-export function bindSync() {
+/** Shortest gap between two syncs started by the app coming back. */
+const RESUME_SYNC_GAP_MS = 15_000;
+
+/**
+ * Keeps the server in step with local edits, and pulls again when the app
+ * comes back: a phone suspends a backgrounded tab or installed app, so
+ * without this a list left open overnight stays stale (and edits made
+ * offline stay unsent) until the next local edit. Returning to the app and
+ * the network coming back both start a sync, at most one per `resumeGapMs`.
+ */
+export function bindSync({ resumeGapMs = RESUME_SYNC_GAP_MS }: { resumeGapMs?: number } = {}) {
   let timer: number | undefined;
-  return useToduck.subscribe((state, prev) => {
+  const unsubscribe = useToduck.subscribe((state, prev) => {
     if (!state.hasHydrated || !state.serverUrl || !state.serverToken) return;
     if (state.tasks === prev.tasks && state.categories === prev.categories && state.projects === prev.projects) return;
     if (pushing) return;
@@ -511,4 +521,26 @@ export function bindSync() {
       void pushNow();
     }, 600);
   });
+
+  let lastResume = Number.NEGATIVE_INFINITY;
+  const resume = () => {
+    const { serverUrl, serverToken } = useToduck.getState();
+    if (!serverUrl || !serverToken) return;
+    const now = Date.now();
+    if (now - lastResume < resumeGapMs) return;
+    lastResume = now;
+    void syncNow();
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState !== "hidden") resume();
+  };
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("online", resume);
+
+  return () => {
+    unsubscribe();
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    window.removeEventListener("online", resume);
+  };
 }
