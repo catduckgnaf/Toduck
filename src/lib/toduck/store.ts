@@ -79,6 +79,34 @@ type State = {
   clearDone: () => void;
 };
 
+const SERVER_KEY = "toduck-server";
+
+/**
+ * Remember the server connection across restarts. The address and token are
+ * saved together under their own key, and only when the connection changes:
+ * in the main "toduck" blob, which every open tab rewrites on each edit, a
+ * second tab could bring a token back after Disconnect or pair it with a
+ * different server's address.
+ */
+function saveServer(url: string, token: string) {
+  try {
+    if (url && token) localStorage.setItem(SERVER_KEY, JSON.stringify({ url, token }));
+    else localStorage.removeItem(SERVER_KEY);
+  } catch {
+    // Storage unavailable: the connection lasts until the app closes.
+  }
+}
+
+function loadServer(): { serverUrl: string; serverToken: string } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SERVER_KEY) ?? "null") as { url?: unknown; token?: unknown } | null;
+    if (!saved || typeof saved.url !== "string" || typeof saved.token !== "string") return null;
+    return saved.url && saved.token ? { serverUrl: saved.url, serverToken: saved.token } : null;
+  } catch {
+    return null;
+  }
+}
+
 function nowIso() {
   return new Date().toISOString();
 }
@@ -294,13 +322,15 @@ export const useToduck = create<State>()(
           notice: noticeOf("Project removed", prev.tasks, prev.categories, prev.projects),
         });
       },
-      setServer: (serverUrl, serverToken) =>
+      setServer: (serverUrl, serverToken) => {
+        saveServer(serverUrl, serverToken);
         set({
           serverUrl,
           serverToken,
-          syncStatus: serverUrl && serverToken ? "off" : "off",
+          syncStatus: "off",
           syncError: null,
-        }),
+        });
+      },
       importDoc: (doc) => {
         const prev = get();
         set({
@@ -410,7 +440,8 @@ function finishHydration() {
     const projectFilter =
       state.projectFilter && projects.some((p) => p.id === state.projectFilter && !p.deleted) ? state.projectFilter : null;
     const view = state.view === "later" ? "feed" : state.view;
-    useToduck.setState({ hasHydrated: true, focusDate, categoryFilter, projects, tasks, projectFilter, view });
+    // Only next to a saved list: a fresh seed must not sync its samples.
+    useToduck.setState({ hasHydrated: true, focusDate, categoryFilter, projects, tasks, projectFilter, view, ...loadServer() });
   } catch {
     useToduck.setState({ hasHydrated: true, focusDate: today });
   }

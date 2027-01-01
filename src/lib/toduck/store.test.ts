@@ -99,6 +99,45 @@ test("persisted state excludes the bearer token", () => {
   assert.equal("serverToken" in persisted, false);
 });
 
+test("the server connection survives a restart and Disconnect forgets it", async () => {
+  resetState();
+  const restart = async () => {
+    const list = localStorage.getItem("toduck");
+    useToduck.setState({ serverUrl: "", serverToken: "", hasHydrated: false });
+    if (list !== null) localStorage.setItem("toduck", list);
+    await useToduck.persist.rehydrate();
+  };
+
+  useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+  await restart();
+  assert.equal(useToduck.getState().serverUrl, "https://tasks.example.com");
+  assert.equal(useToduck.getState().serverToken, "session-secret");
+
+  // Another tab rewriting the list with an older address must not send this
+  // token to that address.
+  useToduck.setState({ serverUrl: "https://old.example.com" });
+  await restart();
+  assert.equal(useToduck.getState().serverUrl, "https://tasks.example.com");
+
+  useToduck.getState().setServer("", "");
+  for (let i = 0; i < localStorage.length; i += 1) {
+    assert.equal(localStorage.getItem(localStorage.key(i) ?? "")?.includes("session-secret"), false);
+  }
+  await restart();
+  assert.equal(useToduck.getState().serverToken, "");
+});
+
+test("a saved connection is not used when the saved list is gone", async () => {
+  resetState();
+  useToduck.getState().setServer("https://tasks.example.com", "session-secret");
+  useToduck.setState({ serverUrl: "", serverToken: "", seeded: false, hasHydrated: false });
+  localStorage.removeItem("toduck");
+  await useToduck.persist.rehydrate();
+  // The list was just filled with samples, which must not reach the server.
+  assert.equal(useToduck.getState().seeded, true);
+  assert.equal(useToduck.getState().serverToken, "");
+});
+
 test("concurrent local edits while sync is in flight are preserved", async () => {
   resetState();
   let releaseServer: () => void = () => {};
